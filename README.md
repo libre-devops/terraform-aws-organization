@@ -34,19 +34,21 @@ organisation and has no map of them.
 |---------|---------|-----|
 | `feature_set` | `ALL` | Policies, trusted services and IAM Identity Center all need it. `CONSOLIDATED_BILLING` only shares a bill. |
 | `enabled_policy_types` | service control policies and resource control policies | The two types that set the most anyone can do in, or to, the member accounts. Turning a type on limits nothing until a policy is attached. |
-| `aws_service_access_principals` | `sso.amazonaws.com` | IAM Identity Center is how people sign in to the accounts. It turns its own trusted access on when it is enabled, and a list without it would turn it off again. |
+| `aws_service_access_principals` | `iam.amazonaws.com`, `sso.amazonaws.com` | IAM Identity Center is how people sign in to the accounts. It turns its own trusted access on when it is enabled, and a list without it would turn it off again. IAM is what central root access needs. |
+| `iam_organizations_features` | `RootCredentialsManagement`, `RootSessions` | [Central root access](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-enable-root-access.html): new member accounts are created with no root user credentials, the management account can delete the ones that exist, and it does the few root-only tasks with a short session. Nothing changes in an account that exists already. |
 
 Both lists are the whole truth. A policy type or a trusted service that is not listed is turned off
 at the next apply, so a service that was trusted from its own console has to be added here to stay.
-The module warns at plan when one of the three defaults is off.
+The module warns at plan when one of the four defaults is off.
 
 `delegated_administrators` names member accounts that run one service for the whole organisation,
 and `resource_policy` is the organisation's own policy, which lets member accounts manage its
 policies.
 
 The outputs are `id`, `arn`, `root_id` (the parent of the first organizational units and the widest
-target of a policy), `roots`, `management_account_id`, `management_account_arn`, the two lists, and
-`organization`, which is sensitive because it holds the name and email address of every account.
+target of a policy), `roots`, `management_account_id`, `management_account_arn`, the two lists,
+`iam_organizations_features`, and `organization`, which is sensitive because it holds the name and
+email address of every account.
 
 ### What it changes
 
@@ -91,6 +93,7 @@ account in it.
 | Azure subscriptions | AWS accounts | Not in this module. |
 | Microsoft Entra ID sign-in | IAM Identity Center | Not in this module, which only keeps it trusted. |
 | None | Delegated administrator | A member account that runs one AWS service for the whole organisation. |
+| None | Central root access (AWS IAM) | An AWS account has a root user. A subscription has none: its owners are Microsoft Entra ID identities. |
 
 ## Usage
 
@@ -121,6 +124,7 @@ module "organization" {
   version = "~> 6.0"
 
   aws_service_access_principals = [
+    "iam.amazonaws.com",
     "sso.amazonaws.com",
     "tagpolicies.tag.amazonaws.com",
   ]
@@ -136,7 +140,7 @@ module "organization" {
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - an organisation with the defaults.
-- [`examples/complete`](./examples/complete) - a third policy type and a second trusted service.
+- [`examples/complete`](./examples/complete) - a third policy type and a third trusted service.
 
 ## Terraform policy
 
@@ -148,6 +152,7 @@ every plan, whichever module or resource block a resource comes from.
 |--------|----------|------------------|
 | `all_features` | `aws_organizations_organization` | Set `feature_set` to `ALL`, so that the organisation can use policies, trusted services and IAM Identity Center. |
 | `service_control_policies_enabled` | `aws_organizations_organization` | Add `SERVICE_CONTROL_POLICY` to `enabled_policy_types`, so that service control policies can limit what the member accounts do. |
+| `central_root_access_on` | `aws_iam_organizations_features` | Set `enabled_features` to `RootCredentialsManagement` and `RootSessions`, so that member accounts need no root user credentials. |
 
 They warn and never stop a run, and the module works the same without them. To use them, copy the
 folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
@@ -215,6 +220,7 @@ No modules.
 
 | Name | Type |
 | ---- | ---- |
+| [aws_iam_organizations_features.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_organizations_features) | resource |
 | [aws_organizations_delegated_administrator.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_delegated_administrator) | resource |
 | [aws_organizations_organization.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_organization) | resource |
 | [aws_organizations_resource_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_resource_policy) | resource |
@@ -223,10 +229,11 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_aws_service_access_principals"></a> [aws\_service\_access\_principals](#input\_aws\_service\_access\_principals) | AWS services trusted to work across the organisation, as service principals. The list is the<br/>whole truth: a trusted service that is not in it is turned off at the next apply.<br/><br/>The default trusts IAM Identity Center (sso.amazonaws.com), which is how people sign in to the<br/>organisation's accounts. Enabling IAM Identity Center in the console turns this on by itself, so<br/>leaving it out of the list would turn it off again and break sign-in.<br/><br/>AWS advises turning a service's trusted access on from that service's own console or commands,<br/>which may create what the service needs. Add the service here afterwards so that it stays on. | `list(string)` | <pre>[<br/>  "sso.amazonaws.com"<br/>]</pre> | no |
+| <a name="input_aws_service_access_principals"></a> [aws\_service\_access\_principals](#input\_aws\_service\_access\_principals) | AWS services trusted to work across the organisation, as service principals. The list is the<br/>whole truth: a trusted service that is not in it is turned off at the next apply.<br/><br/>The default trusts two services. IAM Identity Center (sso.amazonaws.com) is how people sign in<br/>to the organisation's accounts. Enabling it in the console turns this on by itself, so leaving<br/>it out of the list would turn it off again and break sign-in. IAM (iam.amazonaws.com) is what<br/>iam\_organizations\_features needs.<br/><br/>AWS advises turning a service's trusted access on from that service's own console or commands,<br/>which may create what the service needs. Add the service here afterwards so that it stays on. | `list(string)` | <pre>[<br/>  "iam.amazonaws.com",<br/>  "sso.amazonaws.com"<br/>]</pre> | no |
 | <a name="input_delegated_administrators"></a> [delegated\_administrators](#input\_delegated\_administrators) | Member accounts that administer an AWS service for the whole organisation, keyed by a label of<br/>your choice. Each takes the account\_id of a member account and the service\_principal of a<br/>service that is in aws\_service\_access\_principals. The management account cannot be its own<br/>delegated administrator. | <pre>map(object({<br/>    account_id        = string<br/>    service_principal = string<br/>  }))</pre> | `{}` | no |
 | <a name="input_enabled_policy_types"></a> [enabled\_policy\_types](#input\_enabled\_policy\_types) | Policy types turned on in the organisation's root. The list is the whole truth: a type that is<br/>not in it is turned off at the next apply, which detaches its policies.<br/><br/>The default turns on service control policies and resource control policies, the two that set<br/>the most that anyone can do in or to the member accounts. Turning a type on changes nothing by<br/>itself: AWS attaches a policy that allows everything, and limits come from the policies you<br/>attach. Other types include TAG\_POLICY, BACKUP\_POLICY and AISERVICES\_OPT\_OUT\_POLICY; some need<br/>their service in aws\_service\_access\_principals first. | `list(string)` | <pre>[<br/>  "SERVICE_CONTROL_POLICY",<br/>  "RESOURCE_CONTROL_POLICY"<br/>]</pre> | no |
 | <a name="input_feature_set"></a> [feature\_set](#input\_feature\_set) | ALL, for an organisation that can use policies, trusted services and IAM Identity Center, or CONSOLIDATED\_BILLING for one that only shares a bill. | `string` | `"ALL"` | no |
+| <a name="input_iam_organizations_features"></a> [iam\_organizations\_features](#input\_iam\_organizations\_features) | Central root access for the member accounts, as the IAM features to turn on. Both are on by<br/>default, and [] turns both off.<br/><br/>RootCredentialsManagement lets the management account delete the root user credentials of a<br/>member account, and new member accounts are created with none. RootSessions lets it do the few<br/>root-only tasks in a member account with a short session instead. Neither changes an account<br/>that exists already.<br/><br/>They need iam.amazonaws.com in aws\_service\_access\_principals. | `list(string)` | <pre>[<br/>  "RootCredentialsManagement",<br/>  "RootSessions"<br/>]</pre> | no |
 | <a name="input_resource_policy"></a> [resource\_policy](#input\_resource\_policy) | The organisation's resource policy as a JSON string (use jsonencode), which lets member accounts manage the organisation's policies. Unset means none. | `string` | `null` | no |
 | <a name="input_return_organization_only"></a> [return\_organization\_only](#input\_return\_organization\_only) | Read only the organisation itself and skip its accounts, roots and trusted services, for an organisation with so many accounts that reading them is throttled. The root\_id and roots outputs are then empty, and both lists stop being checked against AWS. | `bool` | `false` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags for the resource policy, the only resource here that takes them. An organisation has no tags of its own. | `map(string)` | `{}` | no |
@@ -240,6 +247,7 @@ No modules.
 | <a name="output_delegated_administrators"></a> [delegated\_administrators](#output\_delegated\_administrators) | Map of label to the account and service of each delegated administrator. Account names and email addresses are left out. |
 | <a name="output_enabled_policy_types"></a> [enabled\_policy\_types](#output\_enabled\_policy\_types) | The policy types turned on in the root. |
 | <a name="output_feature_set"></a> [feature\_set](#output\_feature\_set) | ALL or CONSOLIDATED\_BILLING. |
+| <a name="output_iam_organizations_features"></a> [iam\_organizations\_features](#output\_iam\_organizations\_features) | The central root access features that are on. |
 | <a name="output_id"></a> [id](#output\_id) | Id of the organisation (o-...). |
 | <a name="output_management_account_arn"></a> [management\_account\_arn](#output\_management\_account\_arn) | ARN of the management account. |
 | <a name="output_management_account_id"></a> [management\_account\_id](#output\_management\_account\_id) | Account id of the management account. |

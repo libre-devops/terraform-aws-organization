@@ -40,8 +40,13 @@ run "defaults" {
   }
 
   assert {
-    condition     = aws_organizations_organization.this.aws_service_access_principals == toset(["sso.amazonaws.com"])
-    error_message = "IAM Identity Center should be trusted."
+    condition     = aws_organizations_organization.this.aws_service_access_principals == toset(["iam.amazonaws.com", "sso.amazonaws.com"])
+    error_message = "IAM Identity Center and IAM should be trusted."
+  }
+
+  assert {
+    condition     = aws_iam_organizations_features.this["default"].enabled_features == toset(["RootCredentialsManagement", "RootSessions"])
+    error_message = "Central root access should be on, with both features."
   }
 
   assert {
@@ -67,6 +72,11 @@ run "outputs" {
     condition     = output.resource_policy_arn == null && output.delegated_administrators == {}
     error_message = "resource_policy_arn should be null and delegated_administrators empty when there are none."
   }
+
+  assert {
+    condition     = output.iam_organizations_features == toset(["RootCredentialsManagement", "RootSessions"])
+    error_message = "iam_organizations_features should list the features that are on."
+  }
 }
 
 run "settings_pass_through" {
@@ -74,7 +84,7 @@ run "settings_pass_through" {
 
   variables {
     enabled_policy_types          = ["SERVICE_CONTROL_POLICY", "TAG_POLICY"]
-    aws_service_access_principals = ["sso.amazonaws.com", "tagpolicies.tag.amazonaws.com"]
+    aws_service_access_principals = ["iam.amazonaws.com", "sso.amazonaws.com", "tagpolicies.tag.amazonaws.com"]
     return_organization_only      = true
   }
 
@@ -84,7 +94,7 @@ run "settings_pass_through" {
   }
 
   assert {
-    condition     = aws_organizations_organization.this.aws_service_access_principals == toset(["sso.amazonaws.com", "tagpolicies.tag.amazonaws.com"])
+    condition     = aws_organizations_organization.this.aws_service_access_principals == toset(["iam.amazonaws.com", "sso.amazonaws.com", "tagpolicies.tag.amazonaws.com"])
     error_message = "aws_service_access_principals should pass through."
   }
 
@@ -98,7 +108,7 @@ run "delegated_administrators_and_resource_policy" {
   command = apply
 
   variables {
-    aws_service_access_principals = ["sso.amazonaws.com", "access-analyzer.amazonaws.com"]
+    aws_service_access_principals = ["iam.amazonaws.com", "sso.amazonaws.com", "access-analyzer.amazonaws.com"]
     tags                          = { Environment = "Tst" }
 
     delegated_administrators = {
@@ -137,9 +147,15 @@ run "consolidated_billing_only" {
     feature_set                   = "CONSOLIDATED_BILLING"
     enabled_policy_types          = []
     aws_service_access_principals = []
+    iam_organizations_features    = []
   }
 
-  expect_failures = [check.all_features, check.service_control_policies_enabled, check.identity_center_trusted]
+  expect_failures = [check.all_features, check.service_control_policies_enabled, check.identity_center_trusted, check.central_root_access_on]
+
+  assert {
+    condition     = length(aws_iam_organizations_features.this) == 0 && output.iam_organizations_features == null
+    error_message = "iam_organizations_features = [] should leave central root access out."
+  }
 
   assert {
     condition     = aws_organizations_organization.this.feature_set == "CONSOLIDATED_BILLING"
@@ -161,7 +177,7 @@ run "warns_when_identity_center_is_not_trusted" {
   command = plan
 
   variables {
-    aws_service_access_principals = []
+    aws_service_access_principals = ["iam.amazonaws.com"]
   }
 
   expect_failures = [check.identity_center_trusted]
@@ -183,9 +199,10 @@ run "refuses_policy_types_with_consolidated_billing" {
   variables {
     feature_set                   = "CONSOLIDATED_BILLING"
     aws_service_access_principals = []
+    iam_organizations_features    = []
   }
 
-  expect_failures = [var.enabled_policy_types, check.all_features, check.identity_center_trusted]
+  expect_failures = [var.enabled_policy_types, check.all_features, check.identity_center_trusted, check.central_root_access_on]
 }
 
 run "refuses_trusted_services_with_consolidated_billing" {
@@ -213,7 +230,7 @@ run "refuses_something_that_is_not_a_service_principal" {
   command = plan
 
   variables {
-    aws_service_access_principals = ["sso.amazonaws.com", "AWS SSO"]
+    aws_service_access_principals = ["iam.amazonaws.com", "sso.amazonaws.com", "AWS SSO"]
   }
 
   expect_failures = [var.aws_service_access_principals]
@@ -251,4 +268,44 @@ run "refuses_a_resource_policy_that_is_not_json" {
   }
 
   expect_failures = [var.resource_policy]
+}
+
+run "warns_when_central_root_access_is_off" {
+  command = plan
+
+  variables {
+    iam_organizations_features = []
+  }
+
+  expect_failures = [check.central_root_access_on]
+
+  assert {
+    condition     = length(aws_iam_organizations_features.this) == 0
+    error_message = "iam_organizations_features = [] should build no features resource."
+  }
+}
+
+run "warns_when_only_one_root_access_feature_is_on" {
+  command = plan
+
+  variables {
+    iam_organizations_features = ["RootSessions"]
+  }
+
+  expect_failures = [check.central_root_access_on]
+
+  assert {
+    condition     = aws_iam_organizations_features.this["default"].enabled_features == toset(["RootSessions"])
+    error_message = "iam_organizations_features should pass through."
+  }
+}
+
+run "refuses_central_root_access_when_iam_is_not_trusted" {
+  command = plan
+
+  variables {
+    aws_service_access_principals = ["sso.amazonaws.com"]
+  }
+
+  expect_failures = [var.iam_organizations_features]
 }

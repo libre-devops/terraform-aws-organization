@@ -51,3 +51,23 @@ resource "aws_organizations_organization" "policy_types_left_out" {
     enabled_policy_types = null
   }
 }
+
+resource "aws_iam_organizations_features" "module_defaults" {
+  attrs = {
+    enabled_features = ["RootCredentialsManagement", "RootSessions"]
+  }
+}
+
+resource "aws_iam_organizations_features" "no_credentials_management" {
+  expect_failure = true
+  attrs = {
+    enabled_features = ["RootSessions"]
+  }
+}
+
+resource "aws_iam_organizations_features" "no_root_sessions" {
+  expect_failure = true
+  attrs = {
+    enabled_features = ["RootCredentialsManagement"]
+  }
+}

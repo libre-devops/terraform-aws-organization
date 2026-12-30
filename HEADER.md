@@ -34,19 +34,21 @@ organisation and has no map of them.
 |---------|---------|-----|
 | `feature_set` | `ALL` | Policies, trusted services and IAM Identity Center all need it. `CONSOLIDATED_BILLING` only shares a bill. |
 | `enabled_policy_types` | service control policies and resource control policies | The two types that set the most anyone can do in, or to, the member accounts. Turning a type on limits nothing until a policy is attached. |
-| `aws_service_access_principals` | `sso.amazonaws.com` | IAM Identity Center is how people sign in to the accounts. It turns its own trusted access on when it is enabled, and a list without it would turn it off again. |
+| `aws_service_access_principals` | `iam.amazonaws.com`, `sso.amazonaws.com` | IAM Identity Center is how people sign in to the accounts. It turns its own trusted access on when it is enabled, and a list without it would turn it off again. IAM is what central root access needs. |
+| `iam_organizations_features` | `RootCredentialsManagement`, `RootSessions` | [Central root access](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-enable-root-access.html): new member accounts are created with no root user credentials, the management account can delete the ones that exist, and it does the few root-only tasks with a short session. Nothing changes in an account that exists already. |
 
 Both lists are the whole truth. A policy type or a trusted service that is not listed is turned off
 at the next apply, so a service that was trusted from its own console has to be added here to stay.
-The module warns at plan when one of the three defaults is off.
+The module warns at plan when one of the four defaults is off.
 
 `delegated_administrators` names member accounts that run one service for the whole organisation,
 and `resource_policy` is the organisation's own policy, which lets member accounts manage its
 policies.
 
 The outputs are `id`, `arn`, `root_id` (the parent of the first organizational units and the widest
-target of a policy), `roots`, `management_account_id`, `management_account_arn`, the two lists, and
-`organization`, which is sensitive because it holds the name and email address of every account.
+target of a policy), `roots`, `management_account_id`, `management_account_arn`, the two lists,
+`iam_organizations_features`, and `organization`, which is sensitive because it holds the name and
+email address of every account.
 
 ### What it changes
 
@@ -91,6 +93,7 @@ account in it.
 | Azure subscriptions | AWS accounts | Not in this module. |
 | Microsoft Entra ID sign-in | IAM Identity Center | Not in this module, which only keeps it trusted. |
 | None | Delegated administrator | A member account that runs one AWS service for the whole organisation. |
+| None | Central root access (AWS IAM) | An AWS account has a root user. A subscription has none: its owners are Microsoft Entra ID identities. |
 
 ## Usage
 
@@ -121,6 +124,7 @@ module "organization" {
   version = "~> 6.0"
 
   aws_service_access_principals = [
+    "iam.amazonaws.com",
     "sso.amazonaws.com",
     "tagpolicies.tag.amazonaws.com",
   ]
@@ -136,7 +140,7 @@ module "organization" {
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - an organisation with the defaults.
-- [`examples/complete`](./examples/complete) - a third policy type and a second trusted service.
+- [`examples/complete`](./examples/complete) - a third policy type and a third trusted service.
 
 ## Terraform policy
 
@@ -148,6 +152,7 @@ every plan, whichever module or resource block a resource comes from.
 |--------|----------|------------------|
 | `all_features` | `aws_organizations_organization` | Set `feature_set` to `ALL`, so that the organisation can use policies, trusted services and IAM Identity Center. |
 | `service_control_policies_enabled` | `aws_organizations_organization` | Add `SERVICE_CONTROL_POLICY` to `enabled_policy_types`, so that service control policies can limit what the member accounts do. |
+| `central_root_access_on` | `aws_iam_organizations_features` | Set `enabled_features` to `RootCredentialsManagement` and `RootSessions`, so that member accounts need no root user credentials. |
 
 They warn and never stop a run, and the module works the same without them. To use them, copy the
 folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on

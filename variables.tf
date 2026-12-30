@@ -3,15 +3,16 @@ variable "aws_service_access_principals" {
     AWS services trusted to work across the organisation, as service principals. The list is the
     whole truth: a trusted service that is not in it is turned off at the next apply.
 
-    The default trusts IAM Identity Center (sso.amazonaws.com), which is how people sign in to the
-    organisation's accounts. Enabling IAM Identity Center in the console turns this on by itself, so
-    leaving it out of the list would turn it off again and break sign-in.
+    The default trusts two services. IAM Identity Center (sso.amazonaws.com) is how people sign in
+    to the organisation's accounts. Enabling it in the console turns this on by itself, so leaving
+    it out of the list would turn it off again and break sign-in. IAM (iam.amazonaws.com) is what
+    iam_organizations_features needs.
 
     AWS advises turning a service's trusted access on from that service's own console or commands,
     which may create what the service needs. Add the service here afterwards so that it stays on.
   EOT
   type        = list(string)
-  default     = ["sso.amazonaws.com"]
+  default     = ["iam.amazonaws.com", "sso.amazonaws.com"]
   nullable    = false
 
   validation {
@@ -90,6 +91,28 @@ variable "feature_set" {
   validation {
     condition     = contains(["ALL", "CONSOLIDATED_BILLING"], var.feature_set)
     error_message = "feature_set must be ALL or CONSOLIDATED_BILLING."
+  }
+}
+
+variable "iam_organizations_features" {
+  description = <<-EOT
+    Central root access for the member accounts, as the IAM features to turn on. Both are on by
+    default, and [] turns both off.
+
+    RootCredentialsManagement lets the management account delete the root user credentials of a
+    member account, and new member accounts are created with none. RootSessions lets it do the few
+    root-only tasks in a member account with a short session instead. Neither changes an account
+    that exists already.
+
+    They need iam.amazonaws.com in aws_service_access_principals.
+  EOT
+  type        = list(string)
+  default     = ["RootCredentialsManagement", "RootSessions"]
+  nullable    = false
+
+  validation {
+    condition     = length(var.iam_organizations_features) == 0 || contains(var.aws_service_access_principals, "iam.amazonaws.com")
+    error_message = "iam_organizations_features needs iam.amazonaws.com in aws_service_access_principals: the organisation has to trust IAM first. Set iam_organizations_features = [] to do without central root access."
   }
 }
 

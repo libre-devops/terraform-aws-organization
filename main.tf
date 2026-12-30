@@ -11,6 +11,17 @@ resource "aws_organizations_organization" "this" {
   return_organization_only = var.return_organization_only
 }
 
+# Central root access: member accounts need no root user credentials, and the management account
+# does the few root-only tasks with a short session.
+resource "aws_iam_organizations_features" "this" {
+  for_each = length(var.iam_organizations_features) > 0 ? { default = var.iam_organizations_features } : {}
+
+  enabled_features = each.value
+
+  # IAM has to be trusted by the organisation first.
+  depends_on = [aws_organizations_organization.this]
+}
+
 # A member account that may administer one AWS service for the whole organisation.
 resource "aws_organizations_delegated_administrator" "this" {
   for_each = var.delegated_administrators

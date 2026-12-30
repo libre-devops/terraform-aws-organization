@@ -24,3 +24,11 @@ check "identity_center_trusted" {
     error_message = "aws_service_access_principals has no sso.amazonaws.com. If IAM Identity Center is enabled, the next apply turns its trusted access off and people can no longer sign in through it."
   }
 }
+
+# Without it every member account keeps a root user with a password to look after.
+check "central_root_access_on" {
+  assert {
+    condition     = alltrue([for feature in ["RootCredentialsManagement", "RootSessions"] : contains(var.iam_organizations_features, feature)])
+    error_message = "iam_organizations_features does not have both RootCredentialsManagement and RootSessions, so new member accounts get root user credentials and the management account cannot remove them or do root-only tasks for them."
+  }
+}

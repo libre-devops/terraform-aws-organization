@@ -14,7 +14,7 @@
 
 # Complete example
 
-An organisation with a third policy type turned on and a second service trusted.
+An organisation with a third policy type turned on and a third service trusted.
 
 Apply it by hand in an account that is in no organisation. It is not part of a pipeline: see
 [Trying it](../../README.md#trying-it).

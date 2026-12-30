@@ -28,3 +28,12 @@ resource_policy "aws_organizations_organization" "service_control_policies_enabl
     error_message = "Add SERVICE_CONTROL_POLICY to enabled_policy_types, so that service control policies can limit what the member accounts do."
   }
 }
+
+resource_policy "aws_iam_organizations_features" "central_root_access_on" {
+  enforcement_level = "advisory"
+
+  enforce {
+    condition     = core::contains(core::toset(attrs.enabled_features), "RootCredentialsManagement") && core::contains(core::toset(attrs.enabled_features), "RootSessions")
+    error_message = "Set enabled_features to RootCredentialsManagement and RootSessions, so that member accounts need no root user credentials and the management account does root-only tasks with a short session."
+  }
+}

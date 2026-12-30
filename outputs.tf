@@ -28,6 +28,11 @@ output "feature_set" {
   value       = aws_organizations_organization.this.feature_set
 }
 
+output "iam_organizations_features" {
+  description = "The central root access features that are on."
+  value       = one([for features in aws_iam_organizations_features.this : features.enabled_features])
+}
+
 output "id" {
   description = "Id of the organisation (o-...)."
   value       = aws_organizations_organization.this.id
